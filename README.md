@@ -39,21 +39,29 @@ La implementacion demuestra:
 - Despliegue cloud: AWS API Gateway + EC2 con frontend servido por nginx sobre
   HTTPS y backend Spring Boot.
 
-## Comparacion entre el primer y el segundo encargo
+## Comparacion entre los tres encargos
 
-| Aspecto | Primer encargo (Evaluacion Parcial 1) | Segundo encargo (Evaluacion Parcial N°4) |
-|---|---|---|
-| Foco | Autenticacion y autorizacion cloud | Mensajeria asincrona desacoplada |
-| Frontend | React + MSAL: login/logout con Entra ID | Suma checkout que publica eventos y no espera las tareas secundarias |
-| Seguridad | OAuth 2.0/OIDC con PKCE y validacion JWT en el BFF | Se conserva; el API Gateway valida el JWT tambien para las rutas administrativas |
-| Backend | BFF + microservicios (catalogo, pedidos, perfil, administracion, envios) | Suma productores/consumidores RabbitMQ y el `rabbit-admin-service` |
-| Mensajeria | No existia | Exchanges `topic` y `direct`, 3 colas con sus 3 DLQ, ACK manual y reintentos |
-| Administracion | No existia | API REST de colas, exchanges y bindings protegida con `Admin.Read` |
-| Infraestructura | AWS API Gateway + EC2 + nginx + TLS | Se agrega el cluster RabbitMQ de 2 nodos con Docker Compose |
-| Persistencia | Perfiles H2 / base de datos | Se mantiene H2 en la demostracion cloud |
-| Resultado verificable | Respuestas `200`, `401` y `403` | Checkout extremo a extremo con la orden `PAID` y los eventos procesados |
+| Aspecto | Primer encargo (EP1) | Segundo encargo (EP2 — RabbitMQ) | Tercer encargo (EP3 — Apache Kafka) |
+|---|---|---|---|
+| Foco | Autenticacion y autorizacion cloud | Mensajeria asincrona desacoplada | Streaming de eventos y analitica en tiempo real |
+| Frontend | React + MSAL: login/logout con Entra ID | Suma checkout que publica eventos en segundo plano | Suma **Analitica en Tiempo Real (Kafka Streaming)** en Panel Admin |
+| Seguridad | OAuth 2.0/OIDC con PKCE y validacion JWT en BFF | API Gateway valida JWT para `/api/v1/admin/rabbitmq/**` | API Gateway y BFF protegen `/api/v1/admin/kafka/**` y `/api/v1/admin/analytics` (`Admin.Read`) |
+| Backend | BFF + microservicios (catalogo, pedidos, perfil, admin, envios) | Suma productores/consumidores RabbitMQ y `rabbit-admin-service` (`:8087`) | Suma productores/consumidores Kafka, analitica reactiva en `admin-service` y `kafka-admin-service` (`:8088`) |
+| Mensajeria / Streaming | No existia | RabbitMQ: exchanges `topic`/`direct`, 3 colas + 3 DLQ, ACK manual | **Se conserva RabbitMQ intacto** + Kafka: 2 topicos 3x3 (`orders.events` y `shipping.events`) y 4 *consumer groups* |
+| Administracion | No existia | API REST de colas, exchanges y bindings (`Admin.Read`) | API REST sobre `AdminClient` (CRUD topicos, configs dinamicas, offsets y lag) + Kafka UI + scripts CLI |
+| Infraestructura | AWS API Gateway + EC2 + nginx + TLS | Clúster RabbitMQ de 2 nodos en Docker Compose | EC2 `t3.large` + Clúster Kafka (3 Zookeeper + 3 brokers + Kafka UI) + RabbitMQ en Docker Compose |
+| Resultado verificable | Respuestas `200`, `401` y `403` | Checkout E2E con orden `PAID` y tareas asincronas | Checkout E2E disparando RabbitMQ + Kafka, tracking automatico y analitica en vivo con `lag = 0` |
 
-### Avances del segundo encargo
+### Avances del tercer encargo (Apache Kafka)
+
+- Se incorporó **Apache Kafka** en `infra/kafka/docker-compose.yml` con **3 nodos Zookeeper** en quórum, **3 brokers Kafka** (`replication-factor=3`, `min.insync.replicas=2`), inicialización automática de tópicos y **Kafka UI** (`:8090`), sin alterar las integraciones previas de RabbitMQ.
+- Se crearon **2 tópicos con 3 particiones y 3 réplicas**:
+  - `perfumeria.orders.events` (`retention.ms=604800000` / 7 días, `cleanup.policy=delete`): producido por `microservice-2` en el checkout y consumido en paralelo por `perfumeria-orders-analytics-group` y `perfumeria-orders-audit-group`.
+  - `perfumeria.shipping.events` (`retention.ms=2592000000` / 30 días, `cleanup.policy=compact,delete`): producido por `shipping-service` (envíos normales y *fallback* del Circuit Breaker) y consumido por `perfumeria-shipping-analytics-group` y `perfumeria-order-tracking-group` (que actualiza el estado logístico y tracking de la orden en tiempo real).
+- Se agregó `kafka-admin-service` (`:8088`), expuesto tras el BFF en `/api/v1/admin/kafka/**` (`Admin.Read`), con CRUD de tópicos, actualización de configuraciones dinámicas e inspección de `offsets` y `lag` por partición.
+- Se incorporó el panel **Analítica en Tiempo Real (Apache Kafka Streaming)** en el Panel Admin de React (`https://184.192.192.105.sslip.io`).
+
+### Avances del segundo encargo (RabbitMQ)
 
 - Se incorporo RabbitMQ como broker de mensajeria asincrona para notificaciones,
   documentos de compra y solicitudes de envio.
@@ -73,15 +81,12 @@ mensajeria se agrego de forma desacoplada detras del checkout.
 ## Arquitectura
 
 ```text
-Navegador / React + MSAL
+Navegador / React + MSAL  (https://184.192.192.105.sslip.io)
     |
-    | HTTPS  (https://<frontend-host>)
-    v
-nginx (EC2) --> dist/ del frontend
-    |
+    | HTTPS  (nginx + TLS Let's Encrypt en EC2)
     | Authorization: Bearer JWT
     v
-AWS API Gateway  (authorizer JWT + CORS)
+AWS API Gateway  (authorizer JWT azure-ad + CORS)
     |                              \
     | rutas protegidas              \  POST /api/v1/auth/register (publica)
     v                                v
@@ -89,17 +94,14 @@ BFF Spring Boot :8080  <-- Microsoft Graph (alta de usuarios)
     |
     | Spring Security / OAuth2 Resource Server
     v
-Microservicios Spring Boot (H2)
-    |
-    v
-Catalogo :8081 | Pedidos :8082 | Perfil :8084 | Administracion :8085
-                         |
-                         | AMQP: eventos de pedido
-                         v
-          RabbitMQ cluster (2 nodos, Docker Compose)
-             |                         |
-             v                         v
-     Notificaciones/documentos    Envíos :8086
+Catalogo :8081 | Pedidos :8082 | Perfil :8084 | Admin :8085 | Envios :8086
+                 |  ^                           ^               |
+     AMQP (EP2)  |  | Kafka tracking            | Kafka 3 grupos| Kafka (EP3)
+                 v  |                           |               v
+  RabbitMQ (2 nodos, Docker)        Apache Kafka (3 ZK + 3 Brokers + Kafka UI :8090)
+  (Notif · Doc · Envío + DLQ)       (perfumeria.orders.events · perfumeria.shipping.events)
+                                     ^
+  rabbit-admin :8087 (loopback)      |  kafka-admin :8088 (loopback)
 ```
 
 El frontend no llama directamente a los microservicios. Las solicitudes pasan
@@ -110,15 +112,17 @@ al servicio interno correspondiente.
 
 | Componente | Puerto | Responsabilidad |
 |---|---:|---|
-| Frontend React/Vite | 5173 | Interfaz, MSAL y consumo del BFF |
-| BFF Spring Boot | 8080 | Seguridad, CORS y orquestacion |
+| Frontend React/Vite | 5173 | Interfaz, MSAL, checkout y panel de analítica en tiempo real |
+| BFF Spring Boot | 8080 | Seguridad JWT, CORS y orquestación (proxies RabbitMQ/Kafka/Analytics) |
 | Catalogo | 8081 | Productos y perfumes |
-| Pedidos | 8082 | Ordenes, pagos simulados y publicación de eventos |
+| Pedidos | 8082 | Ordenes, pagos, productor RabbitMQ + Kafka y consumidor de tracking |
 | Auth legacy | 8083 | Servicio anterior, no usado para el login evaluado |
 | Perfil | 8084 | Perfiles de usuario |
-| Administracion | 8085 | Estadisticas y usuarios |
-| Envios | 8086 | Envios, Factory y Circuit Breaker |
-| Administrador RabbitMQ | 8087 | Gestión interna de colas, exchanges y bindings |
+| Administracion | 8085 | Estadísticas, usuarios y 3 *consumer groups* de analítica/auditoría Kafka |
+| Envios | 8086 | Envíos, Circuit Breaker (Resilience4j), consumidor RabbitMQ y productor Kafka |
+| Administrador RabbitMQ | 8087 | Gestión interna de colas, exchanges y bindings (`127.0.0.1`) |
+| Administrador Kafka | 8088 | Gestión interna de tópicos, configs dinámicas y lag (`127.0.0.1`) |
+| Kafka UI | 8090 | Monitoreo visual de brokers, tópicos, mensajes y *consumer groups* (`127.0.0.1`) |
 
 Microsoft Entra ID administra la identidad de los usuarios del flujo evaluado.
 El `auth-service` existente se conserva como componente legacy, pero no debe
@@ -268,7 +272,34 @@ ADMIN_SERVICE_URL
 - `GET /api/v1/profile/{username}`: requiere autenticacion.
 - `GET /api/v1/admin/stats`: requiere `Admin.Read`.
 - `GET /api/v1/admin/users`: requiere `Admin.Read`.
-- `/api/v1/admin/rabbitmq/**`: gestión de topología; requiere `Admin.Read`.
+- `GET /api/v1/admin/analytics`: analítica en tiempo real (Kafka streaming); requiere `Admin.Read`.
+- `/api/v1/admin/rabbitmq/**`: gestión de topología RabbitMQ; requiere `Admin.Read`.
+- `/api/v1/admin/kafka/**`: gestión de tópicos, configuraciones y *consumer groups* de Kafka; requiere `Admin.Read`.
+
+## Streaming y analítica con Apache Kafka (Tercer encargo)
+
+Apache Kafka complementa a RabbitMQ sin alterar sus colas ni DLQ: RabbitMQ atiende tareas operacionales 1-a-1 (notificaciones, documentos, envíos), mientras que Kafka provee streaming tolerante a fallos para analítica en tiempo real, auditoría independiente y sincronización de tracking.
+
+| Tópico | Part. / Rép. | Retención y limpieza | Productor | Consumer Groups |
+|---|---:|---|---|---|
+| `perfumeria.orders.events` | 3 / 3 | `7d` (`604800000 ms`), `delete` | `microservice-2` | `perfumeria-orders-analytics-group`, `perfumeria-orders-audit-group` |
+| `perfumeria.shipping.events` | 3 / 3 | `30d` (`2592000000 ms`), `compact,delete` | `shipping-service` | `perfumeria-shipping-analytics-group`, `perfumeria-order-tracking-group` |
+
+### Levantar el clúster Kafka (3 Zookeeper + 3 Brokers + Kafka UI)
+
+```bash
+cd infra/kafka
+cp .env.example .env
+docker compose up -d
+docker compose ps
+./scripts/inspect-topics.sh
+./scripts/inspect-consumer-groups.sh
+```
+
+Kafka UI queda disponible en `http://127.0.0.1:8090` (enlazado a loopback). El microservicio `kafka-admin-service` escucha en `127.0.0.1:8088` y se expone vía BFF y AWS API Gateway en `/api/v1/admin/kafka/**` protegido por `Admin.Read`.
+
+Informe completo: [`docs/kafka/INFORME.md`](docs/kafka/INFORME.md) (`INFORME.docx` e `INFORME.pdf`).
+Catálogo de capturas: [`docs/kafka/EVIDENCIAS.md`](docs/kafka/EVIDENCIAS.md).
 
 ## Mensajería asíncrona con RabbitMQ
 
@@ -341,12 +372,11 @@ La arquitectura cloud se compone de:
 
 - **AWS API Gateway** con un authorizer JWT (valida issuer y audience) y CORS
   habilitado. Expone las rutas del BFF, incluida la ruta publica de registro.
-- **Instancia EC2** que ejecuta:
+- **Instancia EC2 (`t3.large`, `184.192.192.105`)** que ejecuta:
   - el **BFF** en `:8080`;
-  - los microservicios de catálogo (`:8081`), pedidos (`:8082`), perfil
-    (`:8084`), administración (`:8085`) y envíos (`:8086`);
-  - `rabbit-admin-service` en `127.0.0.1:8087` y el clúster RabbitMQ de dos nodos
-    iniciado mediante Docker Compose;
+  - los microservicios de catálogo (`:8081`), pedidos (`:8082`), perfil (`:8084`), administración/analítica (`:8085`) y envíos (`:8086`);
+  - `rabbit-admin-service` (`127.0.0.1:8087`) y `kafka-admin-service` (`127.0.0.1:8088`);
+  - el clúster **RabbitMQ** (2 nodos) y el clúster **Apache Kafka** (3 Zookeeper + 3 brokers + Kafka UI en `127.0.0.1:8090`) iniciados mediante Docker Compose;
 - **nginx** como servidor del build de React (`dist/`) sobre HTTPS.
 - **Certificado TLS** emitido por Let's Encrypt, con redireccion HTTP -> HTTPS.
 
@@ -396,12 +426,14 @@ cd backend/bff
 mvn test
 ```
 
-Pedidos, envíos y administrador RabbitMQ:
+Pedidos, envíos, analítica y administradores RabbitMQ/Kafka:
 
 ```bash
 cd backend/microservice-2 && mvn test
 cd ../shipping-service && mvn test
+cd ../admin-service && mvn test
 cd ../rabbit-admin-service && mvn test
+cd ../kafka-admin-service && mvn test
 ```
 
 Con Entra ID configurado, se deben comprobar estos casos:
@@ -422,14 +454,22 @@ PerfumerIA/
 │   └── web-app/
 │       └── src/auth/          # Configuracion MSAL y cliente Bearer
 ├── backend/
-│   ├── bff/                   # Resource Server y rutas protegidas
+│   ├── bff/                   # Resource Server y rutas protegidas (RabbitMQ/Kafka/Analytics)
 │   ├── microservice-1/        # Catalogo
-│   ├── microservice-2/        # Pedidos
+│   ├── microservice-2/        # Pedidos (productor RabbitMQ + Kafka, consumidor tracking)
 │   ├── auth-service/          # Componente legacy
 │   ├── profile-service/       # Perfiles
-│   ├── admin-service/         # Administracion
-│   └── shipping-service/      # Envios
+│   ├── admin-service/         # Administracion y analitica en tiempo real (Kafka)
+│   ├── shipping-service/      # Envios (Circuit Breaker, consumidor RabbitMQ, productor Kafka)
+│   ├── rabbit-admin-service/  # Administracion REST de RabbitMQ
+│   └── kafka-admin-service/   # Administracion REST de Apache Kafka (AdminClient)
+├── infra/
+│   ├── rabbitmq/              # Clúster RabbitMQ (2 nodos)
+│   └── kafka/                 # Clúster Kafka (3 ZK + 3 brokers + Kafka UI + scripts CLI)
 └── docs/
+    ├── rabbitmq/              # Informe y presentación EP2
+    ├── kafka/                 # Informe y evidencias EP3
+    └── evidence/              # Capturas reales (rabbitmq/ y kafka/)
 ```
 
 ## Seguridad

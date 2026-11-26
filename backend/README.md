@@ -9,12 +9,13 @@ Esta carpeta contiene los componentes backend de **PerfumerIA**, todos generados
 |----------|--------|---------|-------------|
 | [Auth Service](./auth-service) | 8083 | com.perfumeria.auth | Gestión de usuarios y roles (CLIENT, ADMIN, EXECUTIVE) |
 | [Profile Service](./profile-service) | 8084 | com.perfumeria.profile | Información detallada del perfil del usuario |
-| [Admin Service](./admin-service) | 8085 | com.perfumeria.admin | Operaciones administrativas y estadísticas |
+| [Admin Service](./admin-service) | 8085 | com.perfumeria.admin | Operaciones administrativas, estadísticas y analítica en tiempo real (3 *consumer groups* Kafka) |
 | [RabbitMQ Admin Service](./rabbit-admin-service) | 8087 (interno) | com.perfumeria.rabbitadmin | Creación y eliminación de queues, exchanges y bindings |
-| [BFF (Backend For Frontend)](./bff) | 8080 | com.evaluacion.backend.bff | Orquestador principal de la API para frontend |
+| [Kafka Admin Service](./kafka-admin-service) | 8088 (interno) | com.perfumeria.kafkaadmin | CRUD de tópicos, configuraciones dinámicas e inspección de *consumer groups* (`offsets`/`lag`) |
+| [BFF (Backend For Frontend)](./bff) | 8080 | com.evaluacion.backend.bff | Orquestador principal de la API para frontend con validación JWT y proxies protegidos |
 | [Microservice 1](./microservice-1) | 8081 | com.evaluacion.backend.ms1 | Catálogo de fragancias (productos) |
-| [Microservice 2](./microservice-2) | 8082 | com.evaluacion.backend.ms2 | Gestión de pedidos y pagos (Factory Pattern) |
-| [Shipping Service](./shipping-service) | 8086 | com.perfumeria.shipping | Gestión de envíos (Circuit Breaker con Resilience4j) |
+| [Microservice 2](./microservice-2) | 8082 | com.evaluacion.backend.ms2 | Gestión de pedidos, productor RabbitMQ + Kafka (`perfumeria.orders.events`) y consumidor de tracking |
+| [Shipping Service](./shipping-service) | 8086 | com.perfumeria.shipping | Gestión de envíos (Circuit Breaker Resilience4j), consumidor RabbitMQ y productor Kafka (`perfumeria.shipping.events`) |
 
 ---
 

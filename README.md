@@ -20,6 +20,7 @@ El repositorio acumula tres encargos:
 
 Documentación del tercer encargo:
 - Informe completo: [`docs/kafka/INFORME.md`](docs/kafka/INFORME.md) (`INFORME.docx` e `INFORME.pdf`)
+- Presentación: [`docs/kafka/PRESENTACION.pptx`](docs/kafka/PRESENTACION.pptx)
 - Catálogo de evidencias: [`docs/kafka/EVIDENCIAS.md`](docs/kafka/EVIDENCIAS.md)
 - Infraestructura y scripts Kafka: [`infra/kafka/docker-compose.yml`](infra/kafka/docker-compose.yml) y `infra/kafka/scripts/`
 

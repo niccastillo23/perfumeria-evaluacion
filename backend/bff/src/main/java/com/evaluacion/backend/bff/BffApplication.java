@@ -67,6 +67,12 @@ public class BffApplication {
         return forward(restTemplate.getForEntity(adminServiceUrl + "/users", Object.class));
     }
 
+    @GetMapping("/admin/analytics")
+    @PreAuthorize("hasAuthority('SCOPE_Admin.Read')")
+    public ResponseEntity<Object> getAdminAnalytics() {
+        return forward(restTemplate.getForEntity(adminServiceUrl + "/analytics", Object.class));
+    }
+
     @GetMapping("/health")
     public String health() {
         return "OK from Perfume E-commerce BFF";

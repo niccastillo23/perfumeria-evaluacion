@@ -1,5 +1,7 @@
 package com.perfumeria.admin;
 
+import com.perfumeria.admin.service.RealTimeAnalyticsService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.ResponseEntity;
@@ -16,16 +18,28 @@ import java.util.LinkedHashMap;
 public class AdminController {
 
     private final RestTemplate restTemplate;
+    private final RealTimeAnalyticsService analyticsService;
 
-    public AdminController(RestTemplate restTemplate) {
-        this.restTemplate = restTemplate;
-    }
-
-    public AdminController() {
+    @Autowired
+    public AdminController(RealTimeAnalyticsService analyticsService) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
         factory.setReadTimeout(5000);
         this.restTemplate = new RestTemplate(factory);
+        this.analyticsService = analyticsService;
+    }
+
+    public AdminController(RestTemplate restTemplate) {
+        this(restTemplate, new RealTimeAnalyticsService());
+    }
+
+    public AdminController(RestTemplate restTemplate, RealTimeAnalyticsService analyticsService) {
+        this.restTemplate = restTemplate;
+        this.analyticsService = analyticsService;
+    }
+
+    public AdminController() {
+        this(new RealTimeAnalyticsService());
     }
 
     @GetMapping("/stats")
@@ -70,10 +84,16 @@ public class AdminController {
         result.put("totalSales", totalSales);
         result.put("totalOrders", totalOrders);
         result.put("activeUsers", activeUsers);
-        result.put("topProduct", "Elysian Night");
+        result.put("topProduct", analyticsService.getTopProductOrDefault("Elysian Night"));
+        result.put("streaming", analyticsService.getSnapshot());
         result.put("errors", errors);
         result.put("hasErrors", !errors.isEmpty());
         return result;
+    }
+
+    @GetMapping("/analytics")
+    public Map<String, Object> getRealTimeAnalytics() {
+        return analyticsService.getSnapshot();
     }
 
     @GetMapping("/users")

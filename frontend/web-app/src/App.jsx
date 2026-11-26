@@ -230,9 +230,10 @@ function App() {
     setAdminLoading(true);
     setCurrentView('admin');
     try {
-      const [statsRes, usersRes] = await Promise.all([
+      const [statsRes, usersRes, analyticsRes] = await Promise.all([
         apiFetch({ instance, account, path: '/api/v1/admin/stats', scopes: protectedResources.api.scopesByOperation.admin }),
         apiFetch({ instance, account, path: '/api/v1/admin/users', scopes: protectedResources.api.scopesByOperation.admin }),
+        apiFetch({ instance, account, path: '/api/v1/admin/analytics', scopes: protectedResources.api.scopesByOperation.admin }).catch(() => null),
       ]);
 
       if (!statsRes.ok || !usersRes.ok) {
@@ -241,6 +242,13 @@ function App() {
 
       let stats = await statsRes.json();
       let usersData = await usersRes.json();
+      let streamingAnalytics = null;
+      if (analyticsRes && analyticsRes.ok) {
+        streamingAnalytics = await analyticsRes.json().catch(() => null);
+      }
+      if (!streamingAnalytics && stats?.streaming) {
+        streamingAnalytics = stats.streaming;
+      }
       
       if (!stats) {
         stats = {
@@ -260,7 +268,7 @@ function App() {
         usersList = [];
       }
       
-      setAdminData({ stats, users: usersList, usersError });
+      setAdminData({ stats, users: usersList, usersError, streamingAnalytics });
       setUsingMockAdminData(false);
     } catch (error) {
       console.error("Error fetching admin data:", error);
@@ -673,6 +681,104 @@ function App() {
                     <p className="stat-value">{adminData.stats?.topProduct ?? 'N/A'}</p>
                   </div>
                 </div>
+
+                {adminData.streamingAnalytics && (
+                  <div className="admin-users-list" style={{ marginBottom: '28px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                      <h3>Analítica en Tiempo Real (Apache Kafka Streaming)</h3>
+                      <button type="button" className="btn-back" onClick={fetchAdminData}>
+                        ↻ Actualizar métricas
+                      </button>
+                    </div>
+                    <div className="admin-stats-grid" style={{ marginBottom: '16px' }}>
+                      <div className="stat-card">
+                        <label>Eventos de Órdenes (Kafka)</label>
+                        <p className="stat-value">{adminData.streamingAnalytics.ordersProcessed ?? 0}</p>
+                      </div>
+                      <div className="stat-card">
+                        <label>Ventas Streaming</label>
+                        <p className="stat-value">${(adminData.streamingAnalytics.totalStreamedSales ?? 0).toFixed(2)}</p>
+                      </div>
+                      <div className="stat-card">
+                        <label>Eventos de Envíos (Kafka)</label>
+                        <p className="stat-value">{adminData.streamingAnalytics.shipmentsProcessed ?? 0}</p>
+                      </div>
+                      <div className="stat-card">
+                        <label>Alertas Fallback / Auditoría</label>
+                        <p className="stat-value">
+                          {adminData.streamingAnalytics.fallbackAlertsCount ?? 0} / {adminData.streamingAnalytics.auditEventsRecorded ?? 0}
+                        </p>
+                      </div>
+                    </div>
+
+                    {Array.isArray(adminData.streamingAnalytics.recentAlerts) && adminData.streamingAnalytics.recentAlerts.length > 0 && (
+                      <div className="auth-alert error" style={{ marginBottom: '16px' }}>
+                        <strong>Alertas en tiempo real (Circuit Breaker / Envíos):</strong>
+                        <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
+                          {adminData.streamingAnalytics.recentAlerts.slice(0, 5).map((alert, idx) => (
+                            <li key={idx}>{alert.message}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {Array.isArray(adminData.streamingAnalytics.recentOrderEvents) && adminData.streamingAnalytics.recentOrderEvents.length > 0 && (
+                      <div style={{ marginBottom: '16px' }}>
+                        <h4 style={{ marginBottom: '8px' }}>Últimos eventos en <code>perfumeria.orders.events</code></h4>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Orden</th>
+                              <th>Total</th>
+                              <th>Estado</th>
+                              <th>Partición</th>
+                              <th>Offset</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {adminData.streamingAnalytics.recentOrderEvents.slice(0, 5).map((evt, idx) => (
+                              <tr key={idx}>
+                                <td>{evt.orderId}</td>
+                                <td>${Number(evt.total ?? 0).toFixed(2)}</td>
+                                <td>{evt.status}</td>
+                                <td>P{evt.partition}</td>
+                                <td>{evt.offset}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {Array.isArray(adminData.streamingAnalytics.recentShipmentEvents) && adminData.streamingAnalytics.recentShipmentEvents.length > 0 && (
+                      <div>
+                        <h4 style={{ marginBottom: '8px' }}>Últimos eventos en <code>perfumeria.shipping.events</code></h4>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Orden</th>
+                              <th>Tracking</th>
+                              <th>Carrier</th>
+                              <th>Estado</th>
+                              <th>Partición / Offset</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {adminData.streamingAnalytics.recentShipmentEvents.slice(0, 5).map((evt, idx) => (
+                              <tr key={idx}>
+                                <td>{evt.orderId}</td>
+                                <td>{evt.trackingNumber}</td>
+                                <td>{evt.carrier}</td>
+                                <td>{evt.status}</td>
+                                <td>P{evt.partition} / {evt.offset}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="admin-users-list">
                   <h3>Gestión de Usuarios</h3>

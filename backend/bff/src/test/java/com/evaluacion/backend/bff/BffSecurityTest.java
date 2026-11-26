@@ -112,6 +112,47 @@ class BffSecurityTest {
     }
 
     @Test
+    void kafkaAdmin_withoutToken_returns401() throws Exception {
+        int status = mockMvc.perform(post("/api/v1/admin/kafka/topics")
+                .contentType("application/json")
+                .content("{}"))
+            .andReturn().getResponse().getStatus();
+
+        assertEquals(401, status);
+    }
+
+    @Test
+    void kafkaAdmin_withoutAdminScope_returns403() throws Exception {
+        int status = mockMvc.perform(post("/api/v1/admin/kafka/topics")
+                .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Catalog.Read")))
+                .contentType("application/json")
+                .content("{}"))
+            .andReturn().getResponse().getStatus();
+
+        assertEquals(403, status);
+    }
+
+    @Test
+    void kafkaAdmin_withAdminScope_forwardsRequest() throws Exception {
+        int status = mockMvc.perform(post("/api/v1/admin/kafka/topics")
+                .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Admin.Read")))
+                .contentType("application/json")
+                .content("{\"name\":\"perfumeria.demo.events\",\"partitions\":3,\"replicationFactor\":3}"))
+            .andReturn().getResponse().getStatus();
+
+        assertEquals(201, status);
+    }
+
+    @Test
+    void adminAnalytics_withAdminScope_returns200() throws Exception {
+        int status = mockMvc.perform(get("/api/v1/admin/analytics")
+                .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Admin.Read"))))
+            .andReturn().getResponse().getStatus();
+
+        assertEquals(200, status);
+    }
+
+    @Test
     void catalog_withRequiredScope_returns200() throws Exception {
         int status = mockMvc.perform(get("/api/v1/shop/catalog")
                 .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Catalog.Read"))))

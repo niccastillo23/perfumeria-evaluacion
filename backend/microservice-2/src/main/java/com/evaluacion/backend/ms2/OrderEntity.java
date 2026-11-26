@@ -17,6 +17,8 @@ public class OrderEntity {
 
     private Double total;
     private String status;
+    private String shippingStatus;
+    private String trackingNumber;
 
     public OrderEntity() {}
 
@@ -25,6 +27,7 @@ public class OrderEntity {
         this.itemsJson = itemsJson;
         this.total = total;
         this.status = status;
+        this.shippingStatus = "PENDING_DISPATCH";
     }
 
     public String getOrderId() { return orderId; }
@@ -35,4 +38,8 @@ public class OrderEntity {
     public void setTotal(Double total) { this.total = total; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getShippingStatus() { return shippingStatus; }
+    public void setShippingStatus(String shippingStatus) { this.shippingStatus = shippingStatus; }
+    public String getTrackingNumber() { return trackingNumber; }
+    public void setTrackingNumber(String trackingNumber) { this.trackingNumber = trackingNumber; }
 }

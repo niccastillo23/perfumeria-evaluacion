@@ -2,12 +2,14 @@ package com.perfumeria.shipping.service;
 
 import com.perfumeria.shipping.circuitbreaker.CarrierFactory;
 import com.perfumeria.shipping.circuitbreaker.CarrierService;
+import com.perfumeria.shipping.kafka.ShipmentKafkaEventPublisher;
 import com.perfumeria.shipping.model.Shipment;
 import com.perfumeria.shipping.repository.ShipmentRepository;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,13 +24,23 @@ public class ShippingService {
     private final ShipmentRepository shipmentRepository;
     private final CarrierFactory carrierFactory;
     private final CircuitBreakerRegistry circuitBreakerRegistry;
+    private final ShipmentKafkaEventPublisher shipmentKafkaEventPublisher;
+
+    @Autowired
+    public ShippingService(ShipmentRepository shipmentRepository,
+                           CarrierFactory carrierFactory,
+                           CircuitBreakerRegistry circuitBreakerRegistry,
+                           ShipmentKafkaEventPublisher shipmentKafkaEventPublisher) {
+        this.shipmentRepository = shipmentRepository;
+        this.carrierFactory = carrierFactory;
+        this.circuitBreakerRegistry = circuitBreakerRegistry;
+        this.shipmentKafkaEventPublisher = shipmentKafkaEventPublisher;
+    }
 
     public ShippingService(ShipmentRepository shipmentRepository,
                            CarrierFactory carrierFactory,
                            CircuitBreakerRegistry circuitBreakerRegistry) {
-        this.shipmentRepository = shipmentRepository;
-        this.carrierFactory = carrierFactory;
-        this.circuitBreakerRegistry = circuitBreakerRegistry;
+        this(shipmentRepository, carrierFactory, circuitBreakerRegistry, null);
     }
 
     @CircuitBreaker(name = CB_NAME, fallbackMethod = "createShipmentFallback")
@@ -52,7 +64,9 @@ public class ShippingService {
             cost
         );
 
-        return shipmentRepository.save(shipment);
+        Shipment saved = shipmentRepository.save(shipment);
+        publishKafkaEvent(saved, false);
+        return saved;
     }
 
     public Shipment createShipmentFallback(String orderId, String carrierName,
@@ -70,7 +84,9 @@ public class ShippingService {
             0.0
         );
 
-        return shipmentRepository.save(fallbackShipment);
+        Shipment saved = shipmentRepository.save(fallbackShipment);
+        publishKafkaEvent(saved, true);
+        return saved;
     }
 
     public List<Shipment> getAllShipments() {
@@ -94,9 +110,17 @@ public class ShippingService {
         if (optional.isPresent()) {
             Shipment shipment = optional.get();
             shipment.setStatus(newStatus);
-            return shipmentRepository.save(shipment);
+            Shipment saved = shipmentRepository.save(shipment);
+            publishKafkaEvent(saved, "PENDING_FALLBACK".equalsIgnoreCase(saved.getStatus()));
+            return saved;
         }
         throw new RuntimeException("Envio no encontrado con id: " + id);
+    }
+
+    private void publishKafkaEvent(Shipment shipment, boolean fallbackTriggered) {
+        if (shipmentKafkaEventPublisher != null && shipment != null) {
+            shipmentKafkaEventPublisher.publish(shipment, fallbackTriggered);
+        }
     }
 
     public String getCircuitBreakerState() {

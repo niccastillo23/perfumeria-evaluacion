@@ -1,0 +1,28 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: admin-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092,127.0.0.1:9093,127.0.0.1:9094}
+    admin:
+      fail-fast: false
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+      concurrency: 3
+
+app:
+  kafka:
+    topics:
+      orders-events: ${KAFKA_TOPIC_ORDERS:perfumeria.orders.events}
+      shipping-events: ${KAFKA_TOPIC_SHIPPING:perfumeria.shipping.events}
+    consumer:
+      orders-analytics-group: ${KAFKA_ORDERS_ANALYTICS_GROUP:perfumeria-orders-analytics-group}
+      orders-audit-group: ${KAFKA_ORDERS_AUDIT_GROUP:perfumeria-orders-audit-group}
+      shipping-analytics-group: ${KAFKA_SHIPPING_ANALYTICS_GROUP:perfumeria-shipping-analytics-group}
+      retry-max-attempts: ${KAFKA_CONSUMER_MAX_ATTEMPTS:3}
+      retry-backoff-ms: ${KAFKA_CONSUMER_RETRY_BACKOFF_MS:500}

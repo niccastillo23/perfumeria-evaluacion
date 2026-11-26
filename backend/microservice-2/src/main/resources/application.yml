@@ -31,6 +31,25 @@ spring:
         acknowledge-mode: manual
         default-requeue-rejected: false
         prefetch: 10
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092,127.0.0.1:9093,127.0.0.1:9094}
+    admin:
+      fail-fast: false
+    producer:
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        linger.ms: 10
+        delivery.timeout.ms: 30000
+    consumer:
+      group-id: ${KAFKA_ORDER_TRACKING_GROUP:perfumeria-order-tracking-group}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+      concurrency: 3
 
 app:
   messaging:
@@ -53,3 +72,23 @@ app:
     consumer:
       max-attempts: ${RABBITMQ_CONSUMER_MAX_ATTEMPTS:3}
       retry-delay-ms: ${RABBITMQ_CONSUMER_RETRY_DELAY_MS:250}
+  kafka:
+    topics:
+      orders-events:
+        name: ${KAFKA_TOPIC_ORDERS:perfumeria.orders.events}
+        partitions: 3
+        replicas: 3
+        min-insync-replicas: 2
+        retention-ms: 604800000
+        cleanup-policy: delete
+      shipping-events:
+        name: ${KAFKA_TOPIC_SHIPPING:perfumeria.shipping.events}
+        partitions: 3
+        replicas: 3
+        min-insync-replicas: 2
+        retention-ms: 2592000000
+        cleanup-policy: compact,delete
+    consumer:
+      tracking-group: ${KAFKA_ORDER_TRACKING_GROUP:perfumeria-order-tracking-group}
+      retry-max-attempts: ${KAFKA_CONSUMER_MAX_ATTEMPTS:3}
+      retry-backoff-ms: ${KAFKA_CONSUMER_RETRY_BACKOFF_MS:500}

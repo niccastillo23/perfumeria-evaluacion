@@ -5,13 +5,23 @@ Cloud Native I. La aplicacion mantiene React como frontend y microservicios
 Spring Boot con un BFF protegido mediante Microsoft Entra ID y JWT, desplegados
 en la nube detras de AWS API Gateway.
 
-El repositorio acumula dos encargos:
+El repositorio acumula tres encargos:
 
 1. **Primer encargo (Evaluacion Parcial 1):** seguridad cloud con OAuth 2.0 /
    OpenID Connect, validacion de JWT, roles/scopes y despliegue en AWS.
 2. **Segundo encargo (Evaluacion Parcial N°4):** mensajeria asincrona
    desacoplada con RabbitMQ (colas, exchanges `topic`/`direct`, DLQ y
    administracion por API REST).
+3. **Tercer encargo (Evaluacion Parcial N°5 y N°6):** streaming de eventos y
+   analitica en tiempo real con **Apache Kafka** (clúster de 3 nodos Zookeeper +
+   3 brokers + Kafka UI, 2 tópicos 3×3, 4 *consumer groups*, panel de analítica
+   streaming en React y `kafka-admin-service` protegido detrás del BFF y AWS API
+   Gateway).
+
+Documentación del tercer encargo:
+- Informe completo: [`docs/kafka/INFORME.md`](docs/kafka/INFORME.md) (`INFORME.docx` e `INFORME.pdf`)
+- Catálogo de evidencias: [`docs/kafka/EVIDENCIAS.md`](docs/kafka/EVIDENCIAS.md)
+- Infraestructura y scripts Kafka: [`infra/kafka/docker-compose.yml`](infra/kafka/docker-compose.yml) y `infra/kafka/scripts/`
 
 ## Objetivo de la evaluacion
 

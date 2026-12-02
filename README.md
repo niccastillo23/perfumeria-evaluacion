@@ -18,7 +18,11 @@ El repositorio acumula tres encargos:
    streaming en React y `kafka-admin-service` protegido detrás del BFF y AWS API
    Gateway).
 
-Documentación del tercer encargo:
+Documentación de la Evaluación Final Transversal (EFT — proyecto integrado completo):
+- Informe Técnico EFT: [`docs/eft/INFORME_EFT.md`](docs/eft/INFORME_EFT.md) (`INFORME_EFT.pdf` e `INFORME_EFT.docx`)
+- Presentación EFT: [`docs/eft/PRESENTACION_EFT.pptx`](docs/eft/PRESENTACION_EFT.pptx)
+
+Documentación del tercer encargo (Apache Kafka):
 - Informe completo: [`docs/kafka/INFORME.md`](docs/kafka/INFORME.md) (`INFORME.docx` e `INFORME.pdf`)
 - Presentación: [`docs/kafka/PRESENTACION.pptx`](docs/kafka/PRESENTACION.pptx)
 - Catálogo de evidencias: [`docs/kafka/EVIDENCIAS.md`](docs/kafka/EVIDENCIAS.md)
